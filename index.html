@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#0d1030" />
+    <meta name="description" content="Alien Rows: hungry aliens drop in rows onto a mushroom moon. Shoot the spore carriers, then grow your own cover or catch the spores for triple shots." />
+    <meta property="og:title" content="Alien Rows" />
+    <meta property="og:description" content="Hold off rows of hungry aliens on a mushroom moon, and grow your own cover." />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <title>Alien Rows</title>
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <div class="hud" id="hud" hidden>
+      <div class="pill" id="lives" aria-label="Lives" style="color:#ff8fa3;letter-spacing:1px"></div>
+      <div class="pill"><small>Wave</small> <b id="wave">1</b></div>
+      <div class="pill"><b id="score">0</b></div>
+      <div class="grow"></div>
+      <button class="pill icon" id="mute" type="button" aria-label="Sound">🔊</button>
+      <button class="pill icon" id="pause" type="button" aria-label="Pause">❚❚</button>
+    </div>
+    <div class="banner" id="banner"></div>
+    <div class="hint" id="hint" hidden></div>
+
+    <section class="overlay" id="menu">
+      <div class="panel">
+        <h1 class="logo">Alien <span>Rows</span></h1>
+        <p class="tag">Hungry aliens are after your moon mushrooms. Pop the ones carrying glowing spores and grow your own cover!</p>
+        <div class="row">
+          <button class="chip" id="d-easy" type="button">Easy</button><button class="chip" id="d-normal" type="button">Normal</button><button class="chip" id="d-hard" type="button">Hard</button>
+        </div>
+        <button class="btn primary" id="play" type="button">Play</button>
+        <button class="btn" id="fresh" type="button" hidden>Start from wave 1</button>
+        <button class="btn" id="how-btn" type="button">How to play</button>
+        <div class="row"><button class="chip" id="mute2" type="button">🔊 Sound on</button><button class="chip" id="music" type="button">♪ Music on</button></div>
+        <p class="records" id="records"></p>
+      </div>
+    </section>
+    <section class="overlay" id="how" hidden>
+      <div class="panel">
+        <h2>How to play</h2>
+        <ul class="how">
+          <li><b>Phone:</b> hold anywhere to shoot and slide to move. <b>Keyboard:</b> arrow keys and Space.</li>
+          <li>Pop every alien before the rows reach the ground.</li>
+          <li>Aliens with a <b>glowing spore</b> drop it. Let it land and a <b>mushroom</b> grows there to block shots. Land three in the same spot and it starts shooting back!</li>
+          <li>Or <b>catch</b> the spore for six seconds of triple shots.</li>
+          <li>Every fifth wave is <b>Big Gulp</b>. Beat it for an extra life.</li>
+        </ul>
+        <button class="btn primary" id="how-close" type="button">Got it</button>
+      </div>
+    </section>
+    <section class="overlay" id="paused" hidden>
+      <div class="panel">
+        <h2>Paused</h2>
+        <button class="btn primary" id="resume" type="button">Resume</button>
+        <button class="btn" id="restart" type="button">Restart</button>
+        <button class="btn" id="quit" type="button">Menu</button>
+        <div class="row"><button class="chip" id="mute3" type="button">🔊 Sound on</button><button class="chip" id="music3" type="button">♪ Music on</button></div>
+      </div>
+    </section>
+    <section class="overlay" id="end" hidden>
+      <div class="panel">
+        <h2>Mushrooms munched</h2>
+        <p class="end-score" id="end-score"></p>
+        <p class="tag" id="end-text"></p>
+        <button class="btn primary" id="again" type="button">Try again</button>
+        <button class="btn" id="end-menu" type="button">Menu</button>
+      </div>
+    </section>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
