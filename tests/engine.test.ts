@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CART_Y, Game, MAX_SHROOMS, MAX_SIZE, SOIL, W, pattern } from '../src/engine';
+import { CART_Y, Game, W, WIDE, MAX_SHROOMS, MAX_SIZE, SOIL, pattern } from '../src/engine';
 import { drive } from './bot';
 
 const DT = 1 / 60;
@@ -64,4 +64,12 @@ describe('difficulty', () => {
     const far = (d: 'easy' | 'hard') => { let n = 0; for (let i = 1; i <= 4; i++) { const g = new Game(d, 1, i); for (let t = 0, f = 0; t < 400 && g.phase !== 'over'; t += DT) { if (f++ % 4 === 0) drive(g); g.step(DT); } n += g.wave; } return n; };
     expect(far('easy')).toBeGreaterThan(far('hard'));
   }, 120000);
+  it('no wave can stall: a diver on its way back always gets home, or the wave lands', () => {
+    for (const w of [W, WIDE]) for (let wave = 2; wave <= 11; wave++) {
+      const g = new Game('hard', wave, 3, w); g.lives = 1;
+      for (let i = 0; i < 60; i++) g.step(1 / 30);
+      g.aliens.splice(1); const a = g.aliens[0];
+      for (let i = 0; i < 30 * 240 && g.phase === 'play'; i++) { g.invuln = 1; g.step(1 / 30); if (g.aliens.length) expect(a.y).toBeLessThan(700); }
+    }
+  });
 });

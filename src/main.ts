@@ -1,5 +1,5 @@
 import './style.css';
-import { CART_Y, Game, H as FH, SOIL, W as FW, pattern, type Kind, type Level } from './engine';
+import { CART_Y, Game, H as FH, SOIL, W as NARROW, WIDE, pattern, type Kind, type Level } from './engine';
 import { COLOR, drawAlien, drawCart, drawShroom, drawSpore, paintSky } from './art';
 import { setRush, sfx } from './audio';
 import { isMusicOn, isMuted, setMusic, setMuted, unlock } from './sound';
@@ -16,7 +16,8 @@ const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } c
 /** waves 1, 6, 11… are checkpoints */
 const checkpoint = (w: number) => Math.floor((w - 1) / 5) * 5 + 1;
 
-let game = new Game('easy', 1, 7);
+let FW = innerWidth > innerHeight ? WIDE : NARROW;   // field width: wide screens get a wider field
+let game = new Game('easy', 1, 7, FW);
 let state: 'menu' | 'play' | 'paused' | 'over' = 'menu';
 let W = 0, H = 0, S = 1, ox = 0, oy = 0, dpr = 1, clock = 0, shake = 0, tilt = 0, red = 0;
 let sky: HTMLCanvasElement | null = null;
@@ -121,7 +122,8 @@ function hints() {
 function banner(text: string, small = '') { const b = $('banner'); b.textContent = text; if (small) { const s = document.createElement('small'); s.textContent = small; b.append(s); } b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
 
 function start(wave: number) {
-  game = new Game(save.diff, wave); hudTag = ''; acc = 0; pops.length = bits.length = 0; keys.l = keys.r = keys.f = false; finger = null;
+  FW = innerWidth > innerHeight ? WIDE : NARROW; resize();
+  game = new Game(save.diff, wave, undefined, FW); hudTag = ''; acc = 0; pops.length = bits.length = 0; keys.l = keys.r = keys.f = false; finger = null;
   bestBefore = save.best[save.diff]; state = 'play'; show(null); $('hud').hidden = false; hud();
 }
 let bestBefore = 0;
@@ -133,11 +135,11 @@ function over() {
   $('again').textContent = w > 1 ? `Try again from wave ${w}` : 'Try again';
   $('hint').hidden = true; show('end');
 }
-function pause() { if (state !== 'play') return; state = 'paused'; keys.l = keys.r = keys.f = false; finger = null; show('paused'); }
+function pause() { if (state !== 'play') return; state = 'paused'; record(); keys.l = keys.r = keys.f = false; finger = null; show('paused'); }
 function resume() { if (state !== 'paused') return; state = 'play'; show(null); last = performance.now(); }
 const OVER = ['menu', 'how', 'paused', 'end'];
 function show(id: string | null) { for (const o of OVER) $(o).hidden = o !== id; (document.activeElement as HTMLElement | null)?.blur(); sync(); }
-function menu() { state = 'menu'; $('hud').hidden = true; $('hint').hidden = true; game = new Game('easy', 1, 7); game.phase = 'play'; game.aliens = []; for (const x of [40, 110, 305, 365]) { game.plant(x); if (x !== 110) game.plant(x); } show('menu'); }
+function menu() { state = 'menu'; $('hud').hidden = true; $('hint').hidden = true; FW = innerWidth > innerHeight ? WIDE : NARROW; resize(); game = new Game('easy', 1, 7, FW); game.phase = 'play'; game.aliens = []; for (const x of [40, 110, FW - 95, FW - 35]) { game.plant(x); if (x !== 110) game.plant(x); } show('menu'); }
 function sync() {
   for (const d of LEVELS) $(`d-${d}`).setAttribute('aria-pressed', String(save.diff === d));
   const w = save.wave[save.diff], b = save.best[save.diff];
