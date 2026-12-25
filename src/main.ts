@@ -176,7 +176,7 @@ cv.addEventListener('pointerdown', e => { unlock(); if (state === 'play') finger
 addEventListener('pointermove', e => { if (!finger || e.pointerId !== finger.id || state !== 'play') return; if (game.phase !== 'hurt') game.x = Math.max(20, Math.min(FW - 20, game.x + (e.clientX - finger.x) / S * 1.3)); finger.x = e.clientX; });
 for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if (finger && (e as PointerEvent).pointerId === finger.id) finger = null; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-addEventListener('blur', () => { keys.l = keys.r = keys.f = false; });
+addEventListener('blur', () => { keys.l = keys.r = keys.f = false; pause(); });   // clicking into another window pauses too
 addEventListener('contextmenu', e => e.preventDefault());
 
 menu(); requestAnimationFrame(frame);
