@@ -1,6 +1,6 @@
 import './style.css';
-import { CART_Y, Game, H as FH, SOIL, W as NARROW, WIDE, pattern, type Kind, type Level } from './engine';
-import { COLOR, drawAlien, drawCart, drawShroom, drawSpore, paintSky } from './art';
+import { CART_Y, Game, H as FH, SOIL, SLOW_TIME, TRIPLE_TIME, W as NARROW, WIDE, pattern, type Hue, type Kind, type Level } from './engine';
+import { COLOR, SPORE, drawAlien, drawCart, drawMist, drawShroom, drawSpore, paintSky } from './art';
 import { setRush, sfx } from './audio';
 import { isMusicOn, isMuted, setMusic, setMuted, unlock } from './sound';
 
@@ -31,33 +31,40 @@ function resize() {
   const top = H < 520 ? 4 : 54;
   S = Math.min(W / FW, (H - top) / (FH + 6));
   ox = (W - FW * S) / 2; oy = top + (H - top - (FH + 6) * S) * 0.45;
+  $('hint').style.setProperty('--side', `${Math.max(130, Math.min(190, ox - 14))}px`);
   sky = document.createElement('canvas'); sky.width = cv.width; sky.height = cv.height;
+  sky.addEventListener('contextrestored', resize);   // the browser can drop it when graphics memory is short: paint it again
   const q = sky.getContext('2d')!; q.scale(dpr, dpr); paintSky(q, W, H, oy + (SOIL + 10) * S);
 }
 addEventListener('resize', resize); resize();
 
 function draw() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = '#1b1848'; g.fillRect(0, 0, W, H);   // always wipe the last frame, even if the sky picture is lost
   if (sky) g.drawImage(sky, 0, 0, W, H);
   for (let i = 0; i < 14; i++) { const a = 0.5 + 0.5 * Math.sin(clock * (1 + i % 3 * 0.6) + i * 2); g.fillStyle = `rgba(255,255,255,${0.7 * a})`; g.beginPath(); g.arc((i * 0.137 % 1) * W, (i * 0.291 % 0.7) * H, 1.5, 0, 7); g.fill(); }
   g.save(); g.translate(ox + (Math.random() - 0.5) * shake * 12, oy + (Math.random() - 0.5) * shake * 12); g.scale(S, S);
   if (W > FW * S + 60) { // soft rails at the edges of the field on wide screens
     const top = -oy / S; for (const x of [0, FW]) { const q = g.createLinearGradient(x - 14, 0, x + 14, 0); q.addColorStop(0, 'rgba(140,200,255,0)'); q.addColorStop(0.5, 'rgba(140,200,255,.28)'); q.addColorStop(1, 'rgba(140,200,255,0)'); g.fillStyle = q; g.fillRect(x - 14, top, 28, SOIL + 10 - top); }
   }
+  for (const m of game.shrooms) if (m.hue === 'blue') drawMist(g, m, clock);
   for (const m of game.shrooms) drawShroom(g, m, clock);
   for (const s of game.shots) { g.fillStyle = 'rgba(190,255,120,.35)'; g.beginPath(); g.ellipse(s.x, s.y + 5, 5, 12, 0, 0, 7); g.fill(); g.fillStyle = '#eaffb0'; g.beginPath(); g.ellipse(s.x, s.y, 3, 7, 0, 0, 7); g.fill(); }
   for (const a of game.aliens) if (a.y > -oy / S - 30) drawAlien(g, a, clock, game.x);
   for (const a of game.aliens) if (a.kind === 'boss') { g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.roundRect(a.x - 42, a.y - 54, 84, 8, 4); g.fill(); g.fillStyle = '#ff6fae'; g.beginPath(); g.roundRect(a.x - 41, a.y - 53, 82 * Math.max(0.04, a.hp / a.max), 6, 3); g.fill(); }
-  for (const s of game.spores) drawSpore(g, s.x, s.y, 7, clock);
-  for (const s of game.ashots) { g.save(); g.translate(s.x, s.y); g.rotate(Math.atan2(-s.vx, s.vy)); g.fillStyle = 'rgba(255,80,120,.35)'; g.beginPath(); g.arc(0, 0, 10, 0, 7); g.fill(); g.fillStyle = '#ff4f7b'; g.strokeStyle = '#fff'; g.lineWidth = 1.6; g.beginPath(); g.arc(0, 1, 5, -0.4, Math.PI + 0.4); g.lineTo(0, -11); g.closePath(); g.fill(); g.stroke(); g.restore(); }
+  for (const s of game.spores) drawSpore(g, s.x, s.y, 9, clock, s.hue);
+  for (const s of game.ashots) { g.save(); g.translate(s.x, s.y); g.rotate(Math.atan2(-s.vx, s.vy)); g.fillStyle = 'rgba(255,70,30,.38)'; g.beginPath(); g.arc(0, 0, 10, 0, 7); g.fill(); g.fillStyle = '#ff4326'; g.strokeStyle = '#fff'; g.lineWidth = 1.6; g.beginPath(); g.arc(0, 1, 5, -0.4, Math.PI + 0.4); g.lineTo(0, -11); g.closePath(); g.fill(); g.stroke(); g.restore(); }
   if (state !== 'menu') {
     if (!(game.phase === 'hurt' && game.lives <= 0 && game.timer < 0.8) && game.phase !== 'over' && (game.invuln <= 0 || Math.floor(clock * 12) % 2)) drawCart(g, game.x, CART_Y, clock, tilt, game.triple, game.phase === 'hurt');
-    if (game.triple > 0) { g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(game.x - 20, CART_Y + 22, 40, 4); g.fillStyle = '#ffe36b'; g.fillRect(game.x - 20, CART_Y + 22, 40 * game.triple / 6, 4); }
+    let by = CART_Y + 22;
+    for (const [left, col] of [[game.triple / TRIPLE_TIME, SPORE.gold.ball], [game.slow / SLOW_TIME, SPORE.blue.ball]] as [number, string][]) if (left > 0) { g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(game.x - 20, by, 40, 4); g.fillStyle = col; g.fillRect(game.x - 20, by, 40 * left, 4); by += 6; }
+    if (game.shield && game.phase !== 'over') { g.strokeStyle = SPORE.pink.ball; g.fillStyle = 'rgba(255,130,195,.16)'; g.lineWidth = 2.5; g.beginPath(); g.arc(game.x, CART_Y - 4, 31 + Math.sin(clock * 5), 0, 7); g.fill(); g.stroke(); }
   }
   for (const b of bits) { g.globalAlpha = Math.max(0, 1 - b.t / 0.6); g.fillStyle = b.color; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); }
   g.textAlign = 'center'; g.lineJoin = 'round';
   for (const p of pops) { g.globalAlpha = Math.max(0, Math.min(1, 2 - p.t * 2.4)); g.font = '900 16px ui-rounded, system-ui, sans-serif'; const x = Math.max(40, Math.min(FW - 40, p.x)); g.lineWidth = 4; g.strokeStyle = 'rgba(12,10,40,.85)'; g.strokeText(p.text, x, p.y - p.t * 34); g.fillStyle = p.hue; g.fillText(p.text, x, p.y - p.t * 34); }
   g.globalAlpha = 1; g.restore();
+  if (game.slow > 0 && state !== 'menu') { g.fillStyle = `rgba(90,170,255,${0.13 * Math.min(1, game.slow * 2)})`; g.fillRect(0, 0, W, H); }
   if (red > 0) { g.fillStyle = `rgba(255,50,90,${red * 0.35})`; g.fillRect(0, 0, W, H); }
 }
 function burst(x: number, y: number, color: string, n: number, v = 130) { for (let i = 0; i < n; i++) { const a = Math.random() * 7, s = v * (0.3 + Math.random()); bits.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0, color, r: 1.5 + Math.random() * 3 }); } }
@@ -88,6 +95,11 @@ function frame(now: number) {
   draw();
 }
 const NAMES: Record<string, string> = { march: 'The march', sway: 'The big sway', split: 'Two by two', ring: 'Rings', snake: 'The long train', boss: 'Big Gulp!' };
+const CATCH: Record<Hue, string> = { gold: 'Triple shot!', pink: 'Shield!', blue: 'Slow aliens!' };
+const GROWS: Record<Hue, string> = { gold: 'Shooter', pink: 'Tough cover', blue: 'Slow mist' };
+const TIP: Record<Hue, string> = { gold: 'Gold: catch it for triple shots, or let it land to grow a shooter', pink: 'Pink: catch it for a shield, or let it land to grow tough cover', blue: 'Blue: catch it to slow the aliens, or let it land to grow a slow mist' };
+const BIT: Record<Hue, number> = { gold: 4, pink: 8, blue: 16 };   // which colours this player has already used
+const learn = (h: Hue) => { save.learned |= BIT[h]; };
 function events() {
   for (const e of game.drain()) switch (e.type) {
     case 'fire': sfx('fire'); break;
@@ -95,8 +107,9 @@ function events() {
     case 'hit': sfx('hit'); burst(e.x, e.y, '#fff', 4, 80); break;
     case 'pop': sfx(e.kind === 'boss' ? 'boss' : 'pop'); burst(e.x, e.y, COLOR[e.kind as Kind], e.kind === 'boss' ? 50 : 12, e.kind === 'boss' ? 260 : 130); if (e.kind === 'boss') shake = 0.8; say(e.x, e.y, `+${e.points}`, e.points >= 40 ? '#ffe36b' : '#fff'); break;
     case 'spore': sfx('spore'); break;
-    case 'grow': sfx(e.size === 3 ? 'bloom' : 'grow'); burst(e.x, SOIL, '#8dffb8', 10, 90); if (e.size === 3) say(e.x, SOIL - 60, 'Full grown!', '#ffb3d4'); save.learned |= 2; break;
-    case 'catch': sfx('catch'); burst(game.x, CART_Y - 10, '#ffe36b', 14); say(game.x, CART_Y - 40, 'Triple shot!', '#ffe36b'); save.learned |= 2; break;
+    case 'grow': sfx(e.size === 3 ? 'bloom' : 'grow'); burst(e.x, SOIL, SPORE[e.hue].ball, 10, 90); say(e.x, SOIL - 60, e.size === 3 ? 'Full grown!' : GROWS[e.hue], SPORE[e.hue].ball); learn(e.hue); break;
+    case 'catch': sfx('catch'); burst(game.x, CART_Y - 10, SPORE[e.hue].ball, 14); say(game.x, CART_Y - 40, CATCH[e.hue], SPORE[e.hue].ball); learn(e.hue); break;
+    case 'shield': sfx('block'); burst(game.x, CART_Y - 6, SPORE.pink.ball, 22, 170); say(game.x, CART_Y - 40, 'Shield used', SPORE.pink.ball); break;
     case 'block': sfx('block'); burst(e.x, SOIL - 14, '#f6ead8', 8, 90); break;
     case 'ashot': sfx('ashot'); break;
     case 'dive': sfx('dive'); break;
@@ -116,7 +129,7 @@ function hud() {
 function hints() {
   let text = '';
   if (!(save.learned & 1)) { text = coarse ? 'Hold and drag to move and shoot' : 'Arrow keys to move, hold Space to shoot'; if (game.popped >= 4) { save.learned |= 1; store(); } }
-  else if (!(save.learned & 2) && game.spores.length) text = 'Let it land to grow cover, or catch it for triple shots!';
+  else { const s = game.spores.find(q => !(save.learned & BIT[q.hue ?? 'gold'])); if (s) text = TIP[s.hue ?? 'gold']; }
   const h = $('hint'); if (h.textContent !== text) h.textContent = text; h.hidden = !text;
 }
 function banner(text: string, small = '') { const b = $('banner'); b.textContent = text; if (small) { const s = document.createElement('small'); s.textContent = small; b.append(s); } b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
@@ -139,7 +152,7 @@ function pause() { if (state !== 'play') return; state = 'paused'; record(); key
 function resume() { if (state !== 'paused') return; state = 'play'; show(null); last = performance.now(); }
 const OVER = ['menu', 'how', 'paused', 'end'];
 function show(id: string | null) { for (const o of OVER) $(o).hidden = o !== id; (document.activeElement as HTMLElement | null)?.blur(); sync(); }
-function menu() { state = 'menu'; $('hud').hidden = true; $('hint').hidden = true; FW = innerWidth > innerHeight ? WIDE : NARROW; resize(); game = new Game('easy', 1, 7, FW); game.phase = 'play'; game.aliens = []; for (const x of [40, 110, FW - 95, FW - 35]) { game.plant(x); if (x !== 110) game.plant(x); } show('menu'); }
+function menu() { state = 'menu'; $('hud').hidden = true; $('hint').hidden = true; FW = innerWidth > innerHeight ? WIDE : NARROW; resize(); game = new Game('easy', 1, 7, FW); game.phase = 'play'; game.aliens = []; ([[40, 'gold'], [110, 'pink'], [FW - 95, 'blue'], [FW - 35, 'gold']] as [number, Hue][]).forEach(([x, h]) => { game.plant(x, h); if (x !== 110) game.plant(x, h); }); show('menu'); }
 function sync() {
   for (const d of LEVELS) $(`d-${d}`).setAttribute('aria-pressed', String(save.diff === d));
   const w = save.wave[save.diff], b = save.best[save.diff];

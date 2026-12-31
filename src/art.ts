@@ -1,7 +1,13 @@
-import { SOIL, type Alien, type Kind, type Shroom } from './engine';
+import { MIST_TOP, SHROOM_RELOAD, SOIL, mist, type Alien, type Hue, type Kind, type Shroom } from './engine';
 
 type G = CanvasRenderingContext2D;
 export const COLOR: Record<Kind, string> = { puff: '#ff7ac0', chomp: '#37d6c3', zip: '#ffd34d', boss: '#b06bff' };
+/** Spore colours: the glow, the ball, its outline, and the mushroom cap it grows. */
+export const SPORE: Record<Hue, { glow: string; ball: string; edge: string; cap: string }> = {
+  gold: { glow: '255,214,80', ball: '#ffe36b', edge: '#7a5200', cap: '#ffb52e' },
+  pink: { glow: '255,120,190', ball: '#ff9fd0', edge: '#7a1c50', cap: '#ff6fae' },
+  blue: { glow: '110,200,255', ball: '#a5e2ff', edge: '#14507a', cap: '#4cb4ff' },
+};
 const INK = '#161238';
 
 /** Sky, moons and hills fill the whole window; only the stars twinkle. */
@@ -73,22 +79,35 @@ export function drawAlien(g: G, a: Alien, t: number, cartX: number) {
     }
   }
   g.restore();
-  if (a.pod) drawSpore(g, a.x, a.y + 17 + beat, 5, t);
+  if (a.pod) drawSpore(g, a.x, a.y + 17 + beat, 5.5, t, a.hue);
 }
-export function drawSpore(g: G, x: number, y: number, r: number, t: number) {
-  g.fillStyle = `rgba(120,255,180,${0.25 + 0.12 * Math.sin(t * 7)})`; g.beginPath(); g.arc(x, y, r * 2.1, 0, 7); g.fill();
-  g.fillStyle = '#8dffb8'; g.strokeStyle = '#0d5a45'; g.lineWidth = 1.6; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke();
-  g.fillStyle = '#fff'; g.beginPath(); g.arc(x - r * 0.3, y - r * 0.3, r * 0.3, 0, 7); g.fill();
+export function drawSpore(g: G, x: number, y: number, r: number, t: number, hue: Hue = 'gold') {
+  const c = SPORE[hue];
+  g.fillStyle = `rgba(${c.glow},${0.25 + 0.12 * Math.sin(t * 7)})`; g.beginPath(); g.arc(x, y, r * 2.1, 0, 7); g.fill();
+  g.fillStyle = c.ball; g.strokeStyle = c.edge; g.lineWidth = 1.6; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke();
+  // a mark as well as a colour: three bars, a shield, a snowflake
+  g.strokeStyle = c.edge; g.fillStyle = c.edge; g.lineWidth = r * 0.24; g.lineCap = 'round'; g.beginPath();
+  if (hue === 'gold') { for (const s of [-1, 0, 1]) { g.moveTo(x + s * r * 0.4, y + r * 0.4); g.lineTo(x + s * r * 0.4, y - r * (s ? 0.2 : 0.5)); } g.stroke(); }
+  else if (hue === 'pink') { g.moveTo(x - r * 0.45, y - r * 0.4); g.lineTo(x + r * 0.45, y - r * 0.4); g.lineTo(x + r * 0.38, y + r * 0.1); g.lineTo(x, y + r * 0.6); g.lineTo(x - r * 0.38, y + r * 0.1); g.fill(); }
+  else { for (let i = 0; i < 3; i++) { const q = i * Math.PI / 3 + 0.5; g.moveTo(x - Math.cos(q) * r * 0.6, y - Math.sin(q) * r * 0.6); g.lineTo(x + Math.cos(q) * r * 0.6, y + Math.sin(q) * r * 0.6); } g.stroke(); }
+}
+/** The slow mist that rises over a blue mushroom. */
+export function drawMist(g: G, m: Shroom, t: number) {
+  const w = mist(m), q = g.createLinearGradient(0, MIST_TOP, 0, SOIL); q.addColorStop(0, 'rgba(120,205,255,0)'); q.addColorStop(0.35, 'rgba(120,205,255,.2)'); q.addColorStop(1, 'rgba(120,205,255,.3)');
+  g.fillStyle = q; g.beginPath(); g.roundRect(m.x - w, MIST_TOP, w * 2, SOIL - MIST_TOP, 26); g.fill();
+  g.fillStyle = 'rgba(225,245,255,.7)';
+  for (let i = 0; i < 9; i++) { const k = (t * 0.12 + i * 0.37) % 1; g.beginPath(); g.arc(m.x + Math.sin(i * 2.4 + t * 0.6) * w * 0.8, SOIL - k * (SOIL - MIST_TOP), 1.6 * (1 - k) + 0.5, 0, 7); g.fill(); }
 }
 export function drawShroom(g: G, m: Shroom, t: number) {
-  const k = [0, 0.62, 0.85, 1.12][m.size], pop = 1 + Math.sin(m.pop * 20) * m.pop * 0.5, cap = ['', '#4cc3ff', '#9d7bff', '#ff6fae'][m.size];
-  g.save(); g.translate(m.x, SOIL + 8); g.scale(k / pop, k * pop);
+  const k = [0, 0.62, 0.85, 1.12][m.size], pop = 1 + Math.sin(m.pop * 20) * m.pop * 0.5, cap = SPORE[m.hue].cap;
+  g.save(); g.translate(m.x, SOIL + 8); g.scale(k / pop * (m.hue === 'pink' ? 1.45 : 1), k * pop);
   g.fillStyle = 'rgba(140,255,220,.16)'; g.beginPath(); g.arc(0, -22, 34, 0, 7); g.fill();
   g.strokeStyle = INK; g.lineWidth = 2.5; g.lineJoin = 'round';
   g.fillStyle = '#f6ead8'; g.beginPath(); g.moveTo(-7, 0); g.quadraticCurveTo(-4, -14, -6, -22); g.lineTo(6, -22); g.quadraticCurveTo(4, -14, 7, 0); g.closePath(); g.stroke(); g.fill();
   g.fillStyle = cap; g.beginPath(); g.moveTo(-23, -18); g.quadraticCurveTo(-20, -42, 0, -43); g.quadraticCurveTo(20, -42, 23, -18); g.quadraticCurveTo(0, -11, -23, -18); g.stroke(); g.fill();
   g.fillStyle = 'rgba(255,255,255,.85)'; for (const [x, y, r] of [[-9, -29, 3.6], [6, -34, 3], [12, -23, 2.6], [-1, -21, 2.2]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
-  if (m.size === 3) { g.fillStyle = INK; for (const s of [-1, 1]) { g.beginPath(); g.arc(s * 2.8, -9, 1.3, 0, 7); g.fill(); } const c = 1 - m.t / 2.4; g.strokeStyle = `rgba(255,255,255,${0.3 + 0.5 * c})`; g.lineWidth = 2; g.beginPath(); g.arc(0, -46, 4, -Math.PI / 2, -Math.PI / 2 + c * 6.28); g.stroke(); }
+  if (m.hue === 'pink' && m.hp < m.size * 3) { g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.moveTo(5, -42); g.lineTo(2, -34); g.lineTo(7, -29); if (m.hp < m.size * 3 - 1) { g.moveTo(-14, -36); g.lineTo(-9, -30); g.lineTo(-13, -24); } g.stroke(); }
+  if (m.hue === 'gold') { g.fillStyle = INK; for (const s of [-1, 1]) { g.beginPath(); g.arc(s * 2.8, -9, 1.3, 0, 7); g.fill(); } const c = Math.max(0, 1 - m.t / SHROOM_RELOAD[m.size]); g.strokeStyle = `rgba(255,255,255,${0.3 + 0.5 * c})`; g.lineWidth = 2; g.beginPath(); g.arc(0, -46, 4, -Math.PI / 2, -Math.PI / 2 + c * 6.28); g.stroke(); }
   g.restore();
 }
 /** The gardener: a snail-shell hover cart with a seed cannon. */

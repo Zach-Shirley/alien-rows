@@ -1,21 +1,27 @@
 // Alien Rows rules: hungry aliens come down in rows over a mushroom moon. Some carry a glowing spore.
-// Pop a carrier and its spore falls. Let it land and it grows into a mushroom that blocks shots
-// (and shoots back once fully grown), or catch it for a burst of triple shots.
+// Pop a carrier and its spore falls. Catch it for a power you use now, or let it land and it grows into a
+// mushroom that helps for longer. Each colour does its own thing:
+//   gold  catch: triple shots        grow: a mushroom that shoots back
+//   pink  catch: a shield            grow: wide, tough cover
+//   blue  catch: slows every alien   grow: a mist that slows shots and divers
 
 export const W = 400, WIDE = 760, H = 600;   // the field is 400 across on an upright screen, 760 on a wide one
 export const CART_Y = 572, SOIL = 548, LAND_LINE = 505;
 export type Level = 'easy' | 'normal' | 'hard';
 export type Kind = 'puff' | 'chomp' | 'zip' | 'boss';
 export type Pattern = 'march' | 'sway' | 'split' | 'ring' | 'snake' | 'boss';
+export type Hue = 'gold' | 'pink' | 'blue';
+export interface Spore { x: number; y: number; hue?: Hue }
 export interface Alien {
+  hue?: Hue;   // the colour of the spore it carries
   id: number; kind: Kind; hp: number; max: number; col: number; row: number; pod: boolean;
   x: number; y: number; mode: 'row' | 'dive' | 'back'; t: number; vx: number; charge: number; flash: number;
 }
 export interface Shot { x: number; y: number; vx: number; vy: number }
-export interface Shroom { x: number; size: number; t: number; pop: number }
+export interface Shroom { x: number; size: number; hp: number; t: number; pop: number; hue: Hue }
 export type Event =
   | { type: 'fire' } | { type: 'puff'; x: number } | { type: 'hit'; x: number; y: number } | { type: 'pop'; x: number; y: number; kind: Kind; points: number }
-  | { type: 'spore' } | { type: 'grow'; x: number; size: number } | { type: 'catch' } | { type: 'block'; x: number; size: number }
+  | { type: 'spore'; hue: Hue } | { type: 'shield' } | { type: 'grow'; x: number; size: number; hue: Hue } | { type: 'catch'; hue: Hue } | { type: 'block'; x: number; size: number }
   | { type: 'ashot' } | { type: 'dive' } | { type: 'hurt'; why: 'shot' | 'bump' | 'landed' } | { type: 'wave'; wave: number } | { type: 'clear'; bonus: number } | { type: 'life' } | { type: 'over' };
 
 export function rng(seed: number) {
@@ -29,12 +35,21 @@ const TUNE = {
 };
 const ORDER: Pattern[] = ['march', 'sway', 'split', 'ring', 'boss', 'snake', 'march', 'ring', 'split', 'boss'];
 export const pattern = (wave: number) => ORDER[(wave - 1) % ORDER.length];
-export const MAX_SHROOMS = 7, MAX_SIZE = 3;
+export const MAX_SHROOMS = 7, MAX_SIZE = 3, SLOW_TIME = 4, TRIPLE_TIME = 6;
+/** New colours arrive one wave at a time. */
+export const huesFor = (wave: number): Hue[] => wave < 2 ? ['gold'] : wave < 3 ? ['gold', 'pink'] : ['gold', 'pink', 'blue'];
+/** How far to each side a mushroom covers, and how far a blue one's mist reaches. */
+export const reach = (m: Shroom) => 13 + m.size * (m.hue === 'pink' ? 8 : 4);
+export const mist = (m: Shroom) => 44 + m.size * 18;
+export const MIST_TOP = SOIL - 210;
+
+/** Seconds between a gold mushroom's shots, by size. */
+export const SHROOM_RELOAD = [0, 3.4, 2.5, 1.8];
 
 export class Game {
   wave: number; score = 0; lives: number; phase: 'intro' | 'play' | 'hurt' | 'clear' | 'over' = 'intro';
-  timer = 0; t = 0; x = W / 2; firing = false; move = 0; invuln = 0; triple = 0;
-  aliens: Alien[] = []; shots: Shot[] = []; ashots: Shot[] = []; spores: { x: number; y: number }[] = []; shrooms: Shroom[] = [];
+  timer = 0; t = 0; x = W / 2; firing = false; move = 0; invuln = 0; triple = 0; shield = false; slow = 0;
+  aliens: Alien[] = []; shots: Shot[] = []; ashots: Shot[] = []; spores: Spore[] = []; shrooms: Shroom[] = [];
   total = 1; ph = 0; fx = 0; fy = 0; dir = 1; drop = 0; popped = 0;
   events: Event[] = [];
   private r: () => number; private id = 1; private cool = 0; private nextShot = 1.5; private nextDive = 6; private podHits = 0;
@@ -64,7 +79,7 @@ export class Game {
     else for (let y = 0; y < rows; y++) for (let x = 0; x < this.cols; x++) add(kindFor(y), x, y);
     const small = this.aliens.filter(a => a.kind !== 'boss');
     const pods = Math.max(3, Math.round(small.length / 4));
-    for (let i = 0; i < pods && i < small.length; i++) { let a; do a = small[Math.floor(this.r() * small.length)]; while (a.pod); a.pod = true; }
+    for (let i = 0; i < pods && i < small.length; i++) { let a; do a = small[Math.floor(this.r() * small.length)]; while (a.pod); a.pod = true; const hs = huesFor(n); a.hue = hs[(i + n) % hs.length]; }
     this.total = this.aliens.length; this.nextShot = 1.4; this.nextDive = this.tune.dive;
     this.phase = 'intro'; this.timer = 1.6;
     this.place(); this.events.push({ type: 'wave', wave: n });
@@ -101,9 +116,10 @@ export class Game {
     }
     if (this.phase === 'intro' && (this.timer -= dt) <= 0) this.phase = 'play';
     if (this.phase === 'clear') { this.moveCart(dt); this.stepSpores(dt); this.stepShots(dt); if ((this.timer -= dt) <= 0) { this.wave++; this.spawn(); } return; }
-    this.invuln = Math.max(0, this.invuln - dt); this.triple = Math.max(0, this.triple - dt);
-    this.moveCart(dt); this.formation(dt); this.stepShots(dt); this.stepSpores(dt);
-    if (this.phase === 'play') { this.attack(dt); this.stepAlienShots(dt); this.stepShrooms(dt); this.touching(); }
+    this.invuln = Math.max(0, this.invuln - dt); this.triple = Math.max(0, this.triple - dt); this.slow = Math.max(0, this.slow - dt);
+    const adt = this.slow > 0 ? dt * 0.45 : dt;   // time for the aliens
+    this.moveCart(dt); this.formation(adt); this.stepShots(dt); this.stepSpores(dt);
+    if (this.phase === 'play') { this.attack(adt); this.stepAlienShots(adt); this.stepShrooms(dt); this.touching(); }
     if (this.phase === 'play' && !this.aliens.length) {
       const bonus = 100 + 20 * this.shrooms.reduce((s, m) => s + m.size, 0); this.score += bonus;
       this.phase = 'clear'; this.timer = 2.2; this.ashots = []; this.events.push({ type: 'clear', bonus });
@@ -138,7 +154,8 @@ export class Game {
       if (a.mode === 'row') { a.x = s.x; a.y = s.y - (this.phase === 'intro' ? Math.max(0, this.timer / 1.6) ** 2 * (260 + a.row * 40) : 0); }
       else if (a.mode === 'dive') {
         a.vx += Math.sign(this.x - a.x) * 260 * dt; a.vx = Math.max(-130, Math.min(130, a.vx));
-        a.x = Math.max(14, Math.min(this.w - 14, a.x + a.vx * dt)); a.y += (150 + 40 * this.pace) * dt;
+        const k = this.misty(a.x, a.y) ? 0.5 : 1;
+        a.x = Math.max(14, Math.min(this.w - 14, a.x + a.vx * k * dt)); a.y += (150 + 40 * this.pace) * k * dt;
         if (a.y > H + 30) { a.mode = 'back'; a.y = -30; a.x = s.x; }
       } else {
         const dx = s.x - a.x, dy = s.y - a.y, d = Math.hypot(dx, dy), v = 460 * dt;
@@ -186,11 +203,11 @@ export class Game {
   }
   private damage(a: Alien) {
     a.hp--; a.flash = 0.12;
-    if (a.kind === 'boss' && a.hp > 0 && ++this.podHits % 7 === 0) { this.spores.push({ x: a.x, y: a.y + 30 }); this.events.push({ type: 'spore' }); }
+    if (a.kind === 'boss' && a.hp > 0 && ++this.podHits % 7 === 0) { const hs = huesFor(this.wave), hue = hs[Math.floor(this.r() * hs.length)]; this.spores.push({ x: a.x, y: a.y + 30, hue }); this.events.push({ type: 'spore', hue }); }
     if (a.hp > 0) { this.events.push({ type: 'hit', x: a.x, y: a.y }); return; }
     const points = ({ puff: 10, chomp: 20, zip: 30, boss: 500 }[a.kind]) * (a.mode === 'dive' ? 2 : 1);
     this.score += points; this.popped++;
-    if (a.pod) { this.spores.push({ x: a.x, y: a.y }); this.events.push({ type: 'spore' }); }
+    if (a.pod) { const hue = a.hue ?? 'gold'; this.spores.push({ x: a.x, y: a.y, hue }); this.events.push({ type: 'spore', hue }); }
     this.events.push({ type: 'pop', x: a.x, y: a.y, kind: a.kind, points });
     this.aliens.splice(this.aliens.indexOf(a), 1);
     if (a.kind === 'boss') for (const b of [...this.aliens]) this.damage(b);
@@ -199,43 +216,51 @@ export class Game {
     for (const s of this.spores) {
       s.y += 125 * dt;
       if (s.y >= SOIL) {
-        if (Math.abs(s.x - this.x) < 28) { this.triple = 6; this.score += 10; this.events.push({ type: 'catch' }); }
-        else this.plant(s.x);
+        if (Math.abs(s.x - this.x) < 28) {
+          const hue = s.hue ?? 'gold';
+          if (hue === 'gold') this.triple = TRIPLE_TIME; else if (hue === 'pink') this.shield = true; else this.slow = SLOW_TIME;
+          this.score += 10; this.events.push({ type: 'catch', hue });
+        } else this.plant(s.x, s.hue);
       }
     }
     this.spores = this.spores.filter(s => s.y < SOIL);
   }
-  plant(x: number) {
+  plant(x: number, hue: Hue = 'gold') {
     x = Math.max(24, Math.min(this.w - 24, x));
     const near = [...this.shrooms].sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0];
     let m = near && (Math.abs(near.x - x) < 34 || this.shrooms.length >= MAX_SHROOMS) ? near : null;
-    if (m) m.size = Math.min(MAX_SIZE, m.size + 1); else { m = { x, size: 1, t: 2, pop: 0 }; this.shrooms.push(m); }
-    m.pop = 0.4; this.events.push({ type: 'grow', x: m.x, size: m.size });
+    if (m) m.size = Math.min(MAX_SIZE, m.size + 1); else { m = { x, size: 1, hp: 1, t: 2, pop: 0, hue }; this.shrooms.push(m); }
+    m.hp = m.hue === 'pink' ? m.size * 3 : m.size + 1;
+    m.pop = 0.4; this.events.push({ type: 'grow', x: m.x, size: m.size, hue: m.hue });
   }
   private stepShrooms(dt: number) {
     for (const m of this.shrooms) {
       m.pop = Math.max(0, m.pop - dt);
-      if (m.size === MAX_SIZE && (m.t -= dt) <= 0) { m.t = 2.4; m.pop = 0.25; this.shots.push({ x: m.x, y: SOIL - 30, vx: 0, vy: -360 }); this.events.push({ type: 'puff', x: m.x }); }
+      if (m.hue === 'gold' && (m.t -= dt) <= 0) { m.t = SHROOM_RELOAD[m.size]; m.pop = 0.25; this.shots.push({ x: m.x, y: SOIL - 30, vx: 0, vy: -360 }); this.events.push({ type: 'puff', x: m.x }); }
     }
   }
-  private bite(m: Shroom) { m.size--; m.pop = 0.3; this.events.push({ type: 'block', x: m.x, size: m.size }); if (m.size <= 0) this.shrooms.splice(this.shrooms.indexOf(m), 1); }
+  /** Is this spot inside a blue mushroom's mist? */
+  misty(x: number, y: number) { return y > MIST_TOP && this.shrooms.some(m => m.hue === 'blue' && Math.abs(m.x - x) < mist(m)); }
+  private bite(m: Shroom) { m.hp--; m.size = m.hue === 'pink' ? Math.ceil(m.hp / 3) : Math.min(m.size, m.hp); m.pop = 0.3; this.events.push({ type: 'block', x: m.x, size: m.size }); if (m.size <= 0) this.shrooms.splice(this.shrooms.indexOf(m), 1); }
   private stepAlienShots(dt: number) {
     for (const s of this.ashots) {
-      s.x += s.vx * dt; s.y += s.vy * dt;
-      if (s.y > SOIL - 22 && s.y < SOIL + 6) { const m = this.shrooms.find(q => Math.abs(q.x - s.x) < 13 + q.size * 4); if (m) { this.bite(m); s.y = H + 99; } }
+      const k = this.misty(s.x, s.y) ? 0.5 : 1;
+      s.x += s.vx * k * dt; s.y += s.vy * k * dt;
+      if (s.y > SOIL - 22 && s.y < SOIL + 6) { const m = this.shrooms.find(q => Math.abs(q.x - s.x) < reach(q)); if (m) { this.bite(m); s.y = H + 99; } }
       if (s.y > CART_Y - 18 && s.y < CART_Y + 14 && Math.abs(s.x - this.x) < 19) { s.y = H + 99; this.hurt('shot'); }
     }
     this.ashots = this.ashots.filter(s => s.y < H + 20);
   }
   private touching() {
     for (const a of this.aliens) if (a.mode === 'dive') {
-      const m = this.shrooms.find(q => Math.abs(q.x - a.x) < 26 && Math.abs(SOIL - 8 - a.y) < 18);
+      const m = this.shrooms.find(q => Math.abs(q.x - a.x) < Math.max(26, reach(q)) && Math.abs(SOIL - 8 - a.y) < 18);
       if (m) { this.bite(m); a.mode = 'back'; a.y = -30; continue; }
       if (Math.abs(a.x - this.x) < 30 && Math.abs(a.y - CART_Y) < 26) { this.hurt('bump'); a.mode = 'back'; a.y = -30; }
     }
   }
   private hurt(why: 'shot' | 'bump' | 'landed') {
     if (this.phase !== 'play' || (this.invuln > 0 && why !== 'landed')) return;
+    if (this.shield && why !== 'landed') { this.shield = false; this.invuln = 1; this.events.push({ type: 'shield' }); return; }
     this.lives--; this.triple = 0; this.phase = 'hurt'; this.timer = 1.1; this.events.push({ type: 'hurt', why });
   }
 }

@@ -12,8 +12,15 @@ Hungry aliens come down in rows over a mushroom moon. Some carry a glowing spore
 
 - Move with the arrow keys or A/D and hold Space to shoot. On a phone, hold anywhere to shoot and slide to move.
 - Pop every alien before the rows reach the ground. If they land you lose a life and they're pushed back up.
-- A spore that lands grows a mushroom. Mushrooms stop shots and dives, shrinking each time. Land three spores in the same spot and the mushroom starts shooting back.
-- Catch a spore instead for six seconds of triple shots.
+- Every falling spore is a choice: catch it for a power now, or let it land and grow a mushroom that helps for longer. New colours arrive in waves 2 and 3.
+
+| Spore | Catch it | Let it land |
+| --- | --- | --- |
+| Gold | triple shots for 6 seconds | a mushroom that shoots, faster as it grows |
+| Pink | a shield that takes one hit | wide cover that takes several |
+| Blue | slows every alien for 4 seconds | a mist that halves the speed of shots and divers |
+
+- Mushrooms stop shots and dives, wearing down each time. Land more spores in the same spot to grow one, up to three sizes.
 - Six formations: a march, a sway, two halves crossing, spinning rings, a long train, and Big Gulp, a boss every fifth wave. Beating Big Gulp gives an extra life.
 - Easy, Normal and Hard change how fast the aliens move, how often they shoot and dive, how fast their shots fall, and (on Easy) give one more life.
 - P or Esc pauses, M mutes. Every fifth wave is a checkpoint. Checkpoints and best scores are saved on this device for each difficulty.
@@ -33,7 +40,7 @@ Vite and TypeScript with no runtime dependencies, drawn on a 2D canvas. `src/eng
 
 ## Verification
 
-`npm test` checks that every formation stays on screen across 20 waves, that landing costs a life and pushes the rows back, spores, mushrooms, triple shots, lives, and that a simple bot gets further on Easy than on Hard.
+`npm test` checks that every formation stays on screen across 20 waves, that landing costs a life and pushes the rows back, spores, mushrooms, triple shots, lives, what each spore colour does caught or grown, and that a simple bot gets further on Easy than on Hard.
 
 ## AI assistance and Zach's role
 
